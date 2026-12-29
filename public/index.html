@@ -4,104 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Morning handover</title>
-<style>
-  :root { color-scheme: light; font: 16px/1.45 system-ui, sans-serif; color: #1c2127; background: #f5f6f7; }
-  body { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
-  h1 { font-size: 1.4rem; margin: 0 0 12px; }
-  h2 { font-size: 1.05rem; margin: 28px 0 8px; }
-  form { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
-  label { font-size: .85rem; display: grid; gap: 4px; }
-  input, button { font: inherit; padding: 7px 12px; border: 1px solid #9aa3ad; border-radius: 6px; background: #fff; color: inherit; }
-  button { cursor: pointer; } button:disabled { opacity: .5; cursor: default; }
-  #status { margin: 16px 0; } .error { background: #fdecea; border: 1px solid #b3261e; border-radius: 6px; padding: 12px; }
-  .warn { background: #fff5d6; border: 1px solid #b58900; border-radius: 6px; padding: 10px 12px; margin: 8px 0; }
-  .item { background: #fff; border: 1px solid #d5dade; border-left: 5px solid #8a949e; border-radius: 6px; padding: 12px 14px; margin: 8px 0; }
-  .act { border-left-color: #b3261e; } .pending { border-left-color: #b58900; }
-  .item p { margin: 0; } .item .do { font-weight: 600; } .state { font-size: .8rem; color: #525c66; }
-  .flags { margin: 6px 0 0; padding-left: 18px; font-size: .9rem; color: #6b4e00; }
-  details { margin-top: 8px; font-size: .9rem; } summary { cursor: pointer; }
-  blockquote { margin: 8px 0; padding: 8px 10px; background: #f0f2f4; border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .meta { font-size: .8rem; color: #525c66; }
-</style>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230f5c55'/><path d='M8 21a8 8 0 0 1 16 0M5 25h22M16 6v3' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round'/></svg>">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1 id="title">Morning handover</h1>
-<form id="form">
-  <label>Handover morning <input type="date" id="date" value="2026-05-30" required></label>
-  <button id="go">Show handover</button>
-</form>
-<div id="status" role="status" aria-live="polite"></div>
-<main id="out"></main>
-<script type="module">
-const $ = (id) => document.getElementById(id);
-// All log text goes through textContent, so HTML in an entry is shown, never run.
-const el = (tag, cls, text, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; n.append(...kids); return n; };
-const STATES = { still_open: "Still open", newly_resolved: "Resolved overnight", new_tonight: "New tonight", resolved_earlier: "Resolved earlier" };
-const GROUPS = [["act", "Act now"], ["pending", "Pending"], ["fyi", "For information"]];
-let feed;
-let current = 0;
-
-async function getFeed() {
-  const [events, prose] = await Promise.all(["data/events.json", "data/night-logs.md"].map((u) => fetch(u)));
-  if (!events.ok || !prose.ok) throw new Error("The hotel log could not be loaded.");
-  const { hotel, events: list } = await events.json();
-  return { hotel, events: list, proseText: await prose.text() };
-}
-
-function sourceView(id, s) {
-  const meta = [id, s.shiftEnding ? `shift ending ${s.shiftEnding}` : "undated", s.time, s.room && `room ${s.room}`, s.guest, s.status && `logged as ${s.status}`, s.kind === "prose" && "written log"];
-  return el("div", "", null, el("div", "meta", meta.filter(Boolean).join(" · ")), el("blockquote", "", s.text || "(no description)"));
-}
-
-function sources(label, refs, h) {
-  return el("details", "", null, el("summary", "", label), ...refs.map((r) => sourceView(r, h.sources[r])));
-}
-
-function render(h) {
-  const out = $("out");
-  out.replaceChildren(...h.warnings.map((w) => el("div", "warn", w)));
-  for (const [key, title] of GROUPS) {
-    const items = h.items.filter((i) => i.priority === key);
-    if (!items.length) continue;
-    out.append(el("h2", "", `${title} (${items.length})`));
-    for (const i of items) {
-      const card = el("article", `item ${key}`, null, el("div", "state", STATES[i.state]), i.action ? el("p", "do", i.action) : "", el("p", "", i.summary));
-      if (i.flags.length) card.append(el("ul", "flags", null, ...i.flags.map((f) => el("li", "", f))));
-      card.append(sources(`Original log (${i.refs.length})`, i.refs, h));
-      out.append(card);
-    }
-  }
-  if (h.notShown.length) out.append(sources(`Log entries not listed above (${h.notShown.length})`, h.notShown.map((n) => n.ref), h));
-}
-
-async function load() {
-  const mine = ++current;
-  const morningDate = $("date").value;
-  $("go").disabled = true;
-  $("out").replaceChildren();
-  $("status").className = "";
-  $("status").textContent = `Preparing the handover for ${morningDate}. This can take a few minutes the first time.`;
-  try {
-    feed ??= await getFeed();
-    const res = await fetch("handover", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...feed, morningDate }), signal: AbortSignal.timeout(290_000) });
-    const body = await res.json().catch(() => null);
-    if (!res.ok || !body?.items) throw new Error(body?.error ? `${body.error}${body.requestId ? ` (request ${body.requestId})` : ""}` : `The service answered ${res.status}.`);
-    if (mine !== current) return;
-    $("title").textContent = `Morning handover · ${feed.hotel.name}`;
-    $("status").textContent = `Shift ending ${body.morningDate}, 07:00${body.items.length ? ` · second check ${body.secondCheck === "done" ? "done" : "not done"}` : ""}`;
-    render(body);
-  } catch (e) {
-    if (mine !== current) return;
-    const retry = el("button", "", "Retry");
-    retry.onclick = load;
-    $("status").className = "error";
-    $("status").replaceChildren(el("p", "", e.name === "TimeoutError" ? "The handover took too long." : e.message), retry);
-  } finally {
-    if (mine === current) $("go").disabled = false;
-  }
-}
-
-$("form").onsubmit = (e) => { e.preventDefault(); load(); };
-</script>
+<header class="top">
+  <div class="brand"><strong id="hotel">Morning handover</strong><span id="shift">Shift ending 07:00</span></div>
+  <form id="form">
+    <div id="mornings" class="mornings" role="group" aria-label="Mornings with a log"></div>
+    <label class="date"><span class="sr">Handover morning</span><input type="date" id="date" required></label>
+    <button class="btn">Open</button>
+    <button type="button" class="btn ghost" id="tour-start" hidden>Take the tour</button>
+  </form>
+</header>
+<div id="status" role="status" aria-live="polite" class="sr"></div>
+<main id="main"></main>
+<aside id="tour" class="tour" hidden aria-live="polite"></aside>
+<script type="module" src="app.js"></script>
 </body>
 </html>

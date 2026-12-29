@@ -49,7 +49,7 @@ const quoted = (q: { entryId: string; quote: string }, issue: Issue, ctx: Ctx) =
   return !!e && issue.entries.some((x) => x.id === q.entryId) && quote.length > 1 && facts(e).includes(quote);
 };
 
-// Words whose meaning depends on the day they are read.
+// Words whose meaning depends on the day they are read. They are flagged, not sent back: a retry took 50 s and rarely helped.
 const RELATIVE = /\b(today|tomorrow|tonight|yesterday|last night|(?:this|next|in the|the following) (?:morning|evening|afternoon|night))\b/i;
 
 export function problemsIn(r: Reading, ctx: Ctx): string[] {
@@ -70,8 +70,6 @@ export function problemsIn(r: Reading, ctx: Ctx): string[] {
       const bad = unsupported(t, cited);
       if (bad.length) out.push(`${name}: ${bad.map((b) => `"${b}"`).join(", ")} not found in its entries (${issue.entries.map((e) => e.id).join(", ")})`);
     }
-    const relative = [issue.summary, issue.action].map((t) => RELATIVE.exec(t)?.[0]).find(Boolean);
-    if (relative) out.push(`${name}: summary or action uses relative time (${relative})`);
     for (const q of [...issue.signals, ...issue.dates]) if (!quoted(q, issue, ctx)) out.push(`${name}: a quote from ${q.entryId} is not an exact copy`);
   });
   for (const [id, e] of ctx.byId) {

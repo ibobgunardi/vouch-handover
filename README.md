@@ -3,6 +3,7 @@
 Turns a hotel's structured events and free-text night logs into an action-first handover for the 07:00 manager. Every item links to its original log entries.
 
 - Browser view: https://vouch-handover-sand.vercel.app
+- In the browser view, "Take the tour" walks through the difficult cases in about two minutes.
 - API: `POST https://vouch-handover-sand.vercel.app/handover`
 
 ```sh
