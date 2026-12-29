@@ -85,9 +85,9 @@ I relaxed one check after seeing results: the passports may be two correct items
 
 ## What surprised me
 
-The checker I expected to be best was the worst. I assumed a second model from another vendor would be the more independent reviewer. Nemotron raised 16 false alarms on a correct handover, and Gemini Flash-Lite caught 1 of 5 planted mistakes. Without a pass mark set in advance, I would have shipped one of them because it sounded right.
+The checker we expected to be best was the worst. We assumed a second model from another vendor would be the more independent reviewer. Nemotron raised 16 false alarms on a correct handover, and Gemini Flash-Lite caught 1 of 5 planted mistakes. Without a pass mark set in advance, we would have shipped one of them because it sounded right.
 
-The second surprise came from the live site: a weaker backup answer overwrote a perfect one in the cache. Every offline test was green, and I only saw it by opening the page again.
+The second surprise came from the live site: a weaker backup answer overwrote a perfect one in the cache. Every offline test was green, and we only saw it by opening the page again.
 
 ## Time
 
