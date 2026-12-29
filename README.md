@@ -2,11 +2,11 @@
 
 Turns a hotel's structured events and free-text night logs into an action-first handover for the 07:00 manager. Every item links to its original log entries.
 
-- Browser view: DEPLOYED_URL
-- API: `POST DEPLOYED_URL/handover`
+- Browser view: https://vouch-handover-sand.vercel.app
+- API: `POST https://vouch-handover-sand.vercel.app/handover`
 
 ```sh
-curl -s DEPLOYED_URL/data/sample-request.json | curl -s -X POST DEPLOYED_URL/handover -H 'Content-Type: application/json' -d @-
+curl -s https://vouch-handover-sand.vercel.app/data/sample-request.json | curl -s -X POST https://vouch-handover-sand.vercel.app/handover -H 'Content-Type: application/json' -d @-
 ```
 
 The first request for a given input takes 30 to 70 seconds on a free model; repeats come from a cache.
@@ -31,7 +31,7 @@ node --env-file=.env scripts/run-file.ts test/fixtures/unseen.json   # a hotel t
 4. `src/handover.ts` checks that answer against the sources, then sets state, dates and priority in code.
 5. `src/review.ts` has a second AI pass compare the result with the log. It can only add warnings.
 
-Extra response fields: `action` and `summary` (the two halves of `text`), `flags` (gaps, contradictions, unclear dates), `why` (the rule behind the priority), `notShown` (entries that did not become items) and `secondCheck` (`done` or `not_done`).
+Extra response fields: `action` and `summary` (the two halves of `text`), `flags` (gaps, contradictions, unclear dates), `why` (the rule behind the priority), `notShown` (entries that did not become items) and `secondCheck` (`done` or `not_done`) and `writtenBy` (the model that read the log).
 
 ## Debugging a bad handover
 

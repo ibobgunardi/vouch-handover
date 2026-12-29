@@ -59,3 +59,8 @@ test("the second check only adds pointers, and its failure never blocks a handov
   expect(broken.status).toBe(200);
   expect(await broken.json()).toMatchObject({ secondCheck: "not_done", items: [{ priority: "pending" }] });
 });
+
+test("the site root leads to the browser view", async () => {
+  const res = await createApp().request("/");
+  expect([res.status, res.headers.get("location")]).toEqual([302, "/index.html"]);
+});

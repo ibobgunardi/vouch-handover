@@ -27,9 +27,9 @@ const post = () => createApp().request("/handover", { method: "POST", body });
 test("a busy first provider falls back to NVIDIA, each with its own key", async () => {
   const calls = providers(429, 200);
   expect((await post()).status).toBe(200);
-  expect(calls.slice(0, 3)).toEqual([
-    { host: "openrouter.ai", model: "first:free", auth: "Bearer or-test" }, // asked twice, a few seconds apart
-    { host: "openrouter.ai", model: "first:free", auth: "Bearer or-test" },
+  const first = { host: "openrouter.ai", model: "first:free", auth: "Bearer or-test" };
+  expect(calls.slice(0, 5)).toEqual([
+    ...Array(4).fill(first), // asked again while busy
     { host: "integrate.api.nvidia.com", model: "maker/second", auth: "Bearer nv-test" },
   ]);
 });

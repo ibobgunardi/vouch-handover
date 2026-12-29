@@ -101,9 +101,9 @@ export const callProvider: Complete = async (messages, spec, schema = readingSch
   });
   // A connection that never opened is worth one more try; a timeout is not.
   let res = await send().catch((e: Error) => (e instanceof TypeError ? send() : Promise.reject(e)));
-  if (res.status === 429) {
-    // Shared free pools often clear within seconds, and the first model scores best, so ask it once more before moving on.
-    await new Promise((r) => setTimeout(r, Number(process.env.BUSY_RETRY_MS ?? 4000)));
+  // Shared free pools often clear within seconds, and the first model scores best, so ask again before moving on.
+  for (let n = 1; res.status === 429 && n <= 3; n++) {
+    await new Promise((r) => setTimeout(r, n * Number(process.env.BUSY_RETRY_MS ?? 4000)));
     res = await send();
   }
   if (!res.ok) throw new GenerationError(`model provider answered ${res.status}`);

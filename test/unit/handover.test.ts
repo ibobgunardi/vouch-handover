@@ -108,3 +108,9 @@ test("an open compliance record is urgent even when the model does not say so", 
   const h = await run({ events: [{ ...ev("a", "2026-06-03T01:00", "Form not sent."), type: "compliance" }] }, { issues: [issue([["a", "opened"]], "Form not sent.")] });
   expect(h.items[0]).toMatchObject({ priority: "act", why: "legal_reporting", action: "Check whether anything is still needed; no outcome is recorded." });
 });
+
+test("the model cannot call a record minor while the log marks it unresolved", async () => {
+  const minor = { issues: [issue([["a", "opened"]], "Tap drips.", { signals: [{ signal: "minor", entryId: "a", quote: "Tap drips" }] })] };
+  expect((await run({ events: [ev("a", "2026-06-03T01:00", "Tap drips.")] }, minor)).items[0]!.priority).toBe("pending");
+  expect((await run({ events: [ev("a", "2026-06-03T01:00", "Tap drips.", "noted")] }, minor)).items[0]!.priority).toBe("fyi");
+});

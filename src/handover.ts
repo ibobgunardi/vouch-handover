@@ -14,6 +14,7 @@ export type Handover = {
   warnings: string[];
   notShown: { ref: string; reason: string }[];
   secondCheck: "done" | "not_done";
+  writtenBy: string | null; // the model that read the log
 };
 
 type Ctx = { byId: Map<string, Entry>; morning: string; tz: string };
@@ -170,7 +171,7 @@ function assemble(issue: Issue, ctx: Ctx): Item | "closed_before" {
   else if (urgent) [priority, why] = ["act", urgent];
   else if (dueToday) [priority, why] = ["act", "dated_this_morning"];
   else if (assumed) [priority, why] = ["fyi", "assumed_resolved"];
-  else if (signals.has("minor")) [priority, why] = ["fyi", "minor"];
+  else if (signals.has("minor") && !cited.some(openStatus)) [priority, why] = ["fyi", "minor"];
 
   // Wording that fails the checks is replaced by the original text, never shipped.
   const [summary, action] = [issue.summary.trim(), open ? issue.action.trim() || "Check whether anything is still needed; no outcome is recorded." : ""];
@@ -215,7 +216,7 @@ export async function buildHandover(req: HandoverRequest, log: Log, complete: Co
   const morning = req.morningDate;
   const { entries: all, undatedHeadings } = toEntries(req);
   const warnings: string[] = [];
-  const result: Handover = { morningDate: morning, items: [], sources: {}, warnings, notShown: [], secondCheck: "not_done" };
+  const result: Handover = { morningDate: morning, items: [], sources: {}, warnings, notShown: [], secondCheck: "not_done", writtenBy: null };
 
   // Everything after the cutoff goes before the model sees anything, so later facts cannot leak in.
   const entries = all.filter((e) => e.morning === null || e.morning <= morning);
@@ -248,6 +249,8 @@ export async function buildHandover(req: HandoverRequest, log: Log, complete: Co
 
   const ctx: Ctx = { byId: new Map(entries.map((e) => [e.id, e])), morning, tz: req.hotel.timezone };
   const { reading, model } = await read(entries, (r) => problemsIn(r, ctx), log, complete, chain);
+
+  result.writtenBy = model;
 
   const issues = reading.issues.filter((i) => i.entries.some((e) => ctx.byId.has(e.id)));
   const covered = new Set(issues.flatMap((i) => i.entries.map((e) => e.id)));

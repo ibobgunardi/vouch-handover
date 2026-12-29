@@ -57,7 +57,7 @@ I relaxed one check after seeing results: the passports may be two correct items
 
 ## Known limits
 
-- **Free models.** Shared free pools return 429 at busy times and answer in 30 to 70 seconds. A busy model is asked once more after 4 seconds, then the backup on a second provider (NVIDIA, Nemotron 3.5 Super) takes over. The backup scored 14/17 on 30 May, so a handover written by it is weaker. Five other free NVIDIA models sent nothing within 85 seconds. Production needs a paid model.
+- **Free models.** Shared free pools return 429 at busy times and answer in 30 to 70 seconds. A busy model is asked up to 3 more times over 24 seconds, then the backup on a second provider (NVIDIA, Nemotron 3.5 Super) takes over. The backup scored 14/17 on 30 May, so a handover written by it is weaker; `writtenBy` shows when that happened, and it is cached for 10 minutes instead of 14 days. Five other free NVIDIA models sent nothing within 85 seconds. Production needs a paid model.
 - **Consistency.** State and priority rules are fixed, but the model still chooses groupings and signals. Identical requests are served from a cache; a changed input is read afresh.
 - **Prose dates** are read from headings in English, ISO or Chinese style. Other formats are kept, flagged as undated and warned about.
 - **Time limits** such as "48 hours" are recognised in English only.

@@ -9,15 +9,16 @@ import { type Complete, GenerationError, callProvider, models, REVIEWER } from "
 
 import { addSecondCheck } from "./review.ts";
 
-const DAY_S = 24 * 3600;
+const KEEP_S = 14 * 24 * 3600;
+const KEEP_BACKUP_S = 600; // a weaker answer should not outlive the busy spell that caused it
 
-type Store = { get(key: string): Promise<unknown>; set(key: string, value: Handover): Promise<unknown> };
+type Store = { get(key: string): Promise<unknown>; set(key: string, value: Handover, seconds: number): Promise<unknown> };
 
 // Same input, same answer, and no second model call. On Vercel the store is shared by all instances of one deployment.
 function makeStore(): Store {
   if (process.env.VERCEL) {
     const shared = getCache({ namespace: `handover-${process.env.VERCEL_DEPLOYMENT_ID ?? ""}` });
-    return { get: (k) => shared.get(k), set: (k, v) => shared.set(k, v, { ttl: 14 * DAY_S }) };
+    return { get: (k) => shared.get(k), set: (k, v, seconds) => shared.set(k, v, { ttl: seconds }) };
   }
   const local = new Map<string, Handover>();
   return { get: async (k) => local.get(k), set: async (k, v) => local.set(k, v) };
@@ -26,6 +27,8 @@ function makeStore(): Store {
 export function createApp(complete: Complete = callProvider) {
   const app = new Hono();
   const store = makeStore();
+
+  app.get("/", (c) => c.redirect("/index.html"));
 
   app.post("/handover", bodyLimit({ maxSize: 1_000_000, onError: (c) => c.json({ error: "Request body is larger than 1 MB." }, 413) }), async (c) => {
     const requestId = randomUUID();
@@ -55,7 +58,7 @@ export function createApp(complete: Complete = callProvider) {
       log("request.accepted", { input: hash.slice(0, 12) });
       const handover = await buildHandover(req, log, complete, models());
       await addSecondCheck(handover, log, complete, process.env.REVIEWER || REVIEWER);
-      await store.set(hash, handover).catch(() => log("cache.failed"));
+      await store.set(hash, handover, handover.writtenBy === models()[0] ? KEEP_S : KEEP_BACKUP_S).catch(() => log("cache.failed"));
       return c.json(handover);
     } catch (e) {
       const known = e instanceof GenerationError;
