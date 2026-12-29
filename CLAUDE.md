@@ -11,3 +11,4 @@ Night-shift handover service. Read `docs/PRD.md` first; `test/answer-key.ts` is 
 - **Logs:** one JSON line per step with `requestId`, `hotel`, `morning`. No guest names or log text.
 - Before committing: `npm run typecheck && npm test`. After changing the prompt or checks, also `npm run test:live`.
 - Small commits, no squashing. Keys live in `.env` or host settings, never in git.
+- Two passport items are fine; a missing one is not. Change the answer key only with a written reason in DECISIONS.md.

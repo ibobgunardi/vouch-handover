@@ -1,0 +1,44 @@
+# Night-shift handover
+
+Turns a hotel's structured events and free-text night logs into an action-first handover for the 07:00 manager. Every item links to its original log entries.
+
+- Browser view: DEPLOYED_URL
+- API: `POST DEPLOYED_URL/handover`
+
+```sh
+curl -s DEPLOYED_URL/data/sample-request.json | curl -s -X POST DEPLOYED_URL/handover -H 'Content-Type: application/json' -d @-
+```
+
+The first request for a given input takes 30 to 70 seconds on a free model; repeats come from a cache.
+
+## Run it
+
+Node 22.18 or newer. Copy `.env.example` to `.env` and add an OpenRouter key.
+
+```sh
+npm install
+npm run dev          # http://localhost:3130
+npm test             # offline, scripted model
+npm run test:live    # real model against test/answer-key.ts
+node --env-file=.env scripts/run-file.ts test/fixtures/unseen.json   # a hotel the code was not written for
+```
+
+## How it works
+
+1. `src/input.ts` validates the request and splits prose into verbatim excerpts dated by their heading.
+2. `src/handover.ts` removes everything after 07:00 on the requested morning, before the model sees anything.
+3. `src/model.ts` asks a model to group entries into issues and word them.
+4. `src/handover.ts` checks that answer against the sources, then sets state, dates and priority in code.
+
+Extra response fields: `action` and `summary` (the two halves of `text`), `flags` (gaps, contradictions, unclear dates), `why` (the rule behind the priority), and `notShown` (entries that did not become items).
+
+## Debugging a bad handover
+
+Logs are one JSON object per line. Filter by `requestId` (also in the `X-Request-Id` header) or by `hotel` and `morning`:
+
+- `input.read`: how many entries were visible and how many fell after the cutoff
+- `model.read` / `model.failed`: model, duration and which checks failed
+- `item`: source IDs, state, priority and `why`
+- `handover.failed`: the reason for an error response
+
+See [DECISIONS.md](DECISIONS.md) for trade-offs and [docs/PRD.md](docs/PRD.md) for the analysis done before coding.
