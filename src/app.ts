@@ -1,17 +1,29 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Hono } from "hono";
+import { getCache } from "@vercel/functions";
 import { bodyLimit } from "hono/body-limit";
 import { buildHandover, type Handover } from "./handover.ts";
 import { requestSchema } from "./input.ts";
 import { makeLog } from "./log.ts";
-import { type Complete, GenerationError, models, openRouter } from "./model.ts";
+import { type Complete, GenerationError, callProvider, models } from "./model.ts";
 
-const KEEP = 50;
+const DAY_S = 24 * 3600;
 
-export function createApp(complete: Complete = openRouter) {
+type Store = { get(key: string): Promise<unknown>; set(key: string, value: Handover): Promise<unknown> };
+
+// Same input, same answer, and no second model call. On Vercel the store is shared by all instances of one deployment.
+function makeStore(): Store {
+  if (process.env.VERCEL) {
+    const shared = getCache({ namespace: `handover-${process.env.VERCEL_DEPLOYMENT_ID ?? ""}` });
+    return { get: (k) => shared.get(k), set: (k, v) => shared.set(k, v, { ttl: 14 * DAY_S }) };
+  }
+  const local = new Map<string, Handover>();
+  return { get: async (k) => local.get(k), set: async (k, v) => local.set(k, v) };
+}
+
+export function createApp(complete: Complete = callProvider) {
   const app = new Hono();
-  // Same input, same answer, and no second model call. Per instance only.
-  const cache = new Map<string, Handover>();
+  const store = makeStore();
 
   app.post("/handover", bodyLimit({ maxSize: 1_000_000, onError: (c) => c.json({ error: "Request body is larger than 1 MB." }, 413) }), async (c) => {
     const requestId = randomUUID();
@@ -32,16 +44,15 @@ export function createApp(complete: Complete = openRouter) {
     const req = parsed.data;
     const log = makeLog({ requestId, hotel: req.hotel.id, morning: req.morningDate });
     const hash = createHash("sha256").update(JSON.stringify(req)).digest("hex");
-    const known = cache.get(hash);
-    if (known) {
+    const saved = (await store.get(hash).catch(() => null)) as Handover | null | undefined; // a broken cache must not stop a handover
+    if (saved) {
       log("cache.hit", { input: hash.slice(0, 12) });
-      return c.json(known);
+      return c.json(saved);
     }
     try {
       log("request.accepted", { input: hash.slice(0, 12) });
       const handover = await buildHandover(req, log, complete, models());
-      if (cache.size >= KEEP) cache.delete(cache.keys().next().value!);
-      cache.set(hash, handover);
+      await store.set(hash, handover).catch(() => log("cache.failed"));
       return c.json(handover);
     } catch (e) {
       const known = e instanceof GenerationError;

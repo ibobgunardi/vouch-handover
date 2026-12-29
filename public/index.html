@@ -17,7 +17,7 @@
   .warn { background: #fff5d6; border: 1px solid #b58900; border-radius: 6px; padding: 10px 12px; margin: 8px 0; }
   .item { background: #fff; border: 1px solid #d5dade; border-left: 5px solid #8a949e; border-radius: 6px; padding: 12px 14px; margin: 8px 0; }
   .act { border-left-color: #b3261e; } .pending { border-left-color: #b58900; }
-  .item p { margin: 0; } .state { font-size: .8rem; color: #525c66; }
+  .item p { margin: 0; } .item .do { font-weight: 600; } .state { font-size: .8rem; color: #525c66; }
   .flags { margin: 6px 0 0; padding-left: 18px; font-size: .9rem; color: #6b4e00; }
   details { margin-top: 8px; font-size: .9rem; } summary { cursor: pointer; }
   blockquote { margin: 8px 0; padding: 8px 10px; background: #f0f2f4; border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -65,7 +65,7 @@ function render(h) {
     if (!items.length) continue;
     out.append(el("h2", "", `${title} (${items.length})`));
     for (const i of items) {
-      const card = el("article", `item ${key}`, null, el("div", "state", STATES[i.state]), el("p", "", i.text));
+      const card = el("article", `item ${key}`, null, el("div", "state", STATES[i.state]), i.action ? el("p", "do", i.action) : "", el("p", "", i.summary));
       if (i.flags.length) card.append(el("ul", "flags", null, ...i.flags.map((f) => el("li", "", f))));
       card.append(sources(`Original log (${i.refs.length})`, i.refs, h));
       out.append(card);
@@ -80,7 +80,7 @@ async function load() {
   $("go").disabled = true;
   $("out").replaceChildren();
   $("status").className = "";
-  $("status").textContent = `Preparing the handover for ${morningDate}. This can take a minute or two.`;
+  $("status").textContent = `Preparing the handover for ${morningDate}. This can take a few minutes the first time.`;
   try {
     feed ??= await getFeed();
     const res = await fetch("handover", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...feed, morningDate }), signal: AbortSignal.timeout(290_000) });

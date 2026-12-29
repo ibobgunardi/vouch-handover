@@ -6,7 +6,7 @@ import { addDays, datesIn, localDate, prettyDate } from "./time.ts";
 
 export type Priority = "act" | "pending" | "fyi";
 export type State = "still_open" | "newly_resolved" | "new_tonight" | "resolved_earlier";
-export type Item = { text: string; priority: Priority; state: State; refs: string[]; flags: string[]; why: string };
+export type Item = { text: string; action: string; summary: string; priority: Priority; state: State; refs: string[]; flags: string[]; why: string };
 export type Handover = {
   morningDate: string;
   items: Item[];
@@ -47,6 +47,9 @@ const quoted = (q: { entryId: string; quote: string }, issue: Issue, ctx: Ctx) =
   return !!e && issue.entries.some((x) => x.id === q.entryId) && quote.length > 1 && facts(e).includes(quote);
 };
 
+// Words whose meaning depends on the day they are read.
+const RELATIVE = /\b(today|tomorrow|tonight|yesterday|last night|(?:this|next|in the|the following) (?:morning|evening|afternoon|night))\b/i;
+
 export function problemsIn(r: Reading, ctx: Ctx): string[] {
   const out: string[] = [];
   const seen = new Set<string>(r.noIssue);
@@ -65,11 +68,14 @@ export function problemsIn(r: Reading, ctx: Ctx): string[] {
       const bad = unsupported(t, cited);
       if (bad.length) out.push(`${name}: ${bad.map((b) => `"${b}"`).join(", ")} not found in its entries (${issue.entries.map((e) => e.id).join(", ")})`);
     }
+    const relative = [issue.summary, issue.action].map((t) => RELATIVE.exec(t)?.[0]).find(Boolean);
+    if (relative) out.push(`${name}: summary or action uses relative time (${relative})`);
     for (const q of [...issue.signals, ...issue.dates]) if (!quoted(q, issue, ctx)) out.push(`${name}: a quote from ${q.entryId} is not an exact copy`);
   });
   for (const [id, e] of ctx.byId) {
-    if (!seen.has(id)) out.push(`entry ${id} is missing from issues and noIssue`);
-    else if (openStatus(e) && !inIssue.has(id)) out.push(`entry ${id} is ${e.status} and cannot be in noIssue`);
+    // A finished event from an earlier shift needs no second model call; it is listed in notShown.
+    if (!seen.has(id) && (e.status !== "resolved" || e.morning === ctx.morning)) out.push(`entry ${id} is missing from issues and noIssue`);
+    else if (seen.has(id) && openStatus(e) && !inIssue.has(id)) out.push(`entry ${id} is ${e.status} and cannot be in noIssue`);
   }
   return out;
 }
@@ -146,11 +152,16 @@ function assemble(issue: Issue, ctx: Ctx): Item | "closed_before" {
       dueToday ||= days.includes(ctx.morning);
       const words = d.quote.trim().replace(/[.。]$/, "");
       if (days.length > 1) flags.push(`Date unclear: “${words}” was written overnight in the shift ending ${prettyDate(e.morning!)}, so it could mean ${days.map(prettyDate).join(" or ")}.`);
-      else if (d.when !== "date") flags.push(`“${words}” refers to ${prettyDate(days[0]!)}.`);
+      else if (days[0]! < ctx.morning) flags.push(`“${words}” refers to ${prettyDate(days[0]!)}, which has passed.`);
+      else if (d.when !== "date" && !datesIn(d.quote, ctx.morning).length) flags.push(`“${words}” refers to ${prettyDate(days[0]!)}.`);
     }
   }
 
+  if (open) flags.push(...passedLimits(cited, ctx));
+
   const signals = new Set(issue.signals.filter((s) => quoted(s, issue, ctx)).map((s) => s.signal));
+  // The log's own category outranks the model here: an open compliance record is always a reporting duty.
+  if (cited.some((e) => e.type === "compliance")) signals.add("legal_reporting");
   const urgent = URGENT.find((s) => signals.has(s));
   let priority: Priority = "pending";
   let why = "open";
@@ -161,11 +172,26 @@ function assemble(issue: Issue, ctx: Ctx): Item | "closed_before" {
   else if (signals.has("minor")) [priority, why] = ["fyi", "minor"];
 
   // Wording that fails the checks is replaced by the original text, never shipped.
-  const says = [issue.summary, issue.action].map((t) => t.trim()).filter(Boolean).join(" ");
-  const ok = !unsupported(says, cited).length;
+  const [summary, action] = [issue.summary.trim(), open ? issue.action.trim() || "Check whether anything is still needed; no outcome is recorded." : ""];
+  const says = [action, summary].filter(Boolean).join(" "); // the action comes first
+  const ok = ![summary, action].some((t) => unsupported(t, cited).length);
+  if (ok && RELATIVE.test(says)) flags.push("Words such as “tomorrow” count from the original entry, not from this handover.");
   if (!ok) flags.unshift("Shown in the original wording because the generated summary failed a source check.");
   flags.push(...issue.gaps.filter((g) => g.trim() && !unsupported(g, cited).length));
-  return { text: ok ? says : cited.map(original).join(" "), priority, state, refs: cited.map((e) => e.id), flags: [...new Set(flags)], why };
+  const source = cited.map(original).join(" ");
+  return { text: ok ? says : source, action: ok ? action : "", summary: ok ? summary : source, priority, state, refs: cited.map((e) => e.id), flags: [...new Set(flags)], why };
+}
+
+// "Within 48 hours" stated by an entry: if everything logged before it is already older than that at 07:00, say so.
+function passedLimits(cited: Entry[], ctx: Ctx): string[] {
+  const cutoff = Date.parse(`${ctx.morning}T07:00:00${ctx.tz}`);
+  return cited.flatMap((e, i) => {
+    const m = /\b(\d{1,3})[\s-]?(?:hours?|hrs?|h)\b/i.exec(e.text);
+    if (!m || !/deadline|within|time limit|no later than/i.test(e.text)) return [];
+    const earlier = cited.slice(0, i).filter((x) => x.morning);
+    if (!earlier.length || cutoff - Math.max(...earlier.map((x) => x.at)) <= Number(m[1]) * 3_600_000) return [];
+    return [`The ${m[1]}-hour limit has likely passed: this was first logged more than ${m[1]} hours before 07:00 on ${prettyDate(ctx.morning)}.`];
+  });
 }
 
 const original = (e: Entry) => `${e.room ? `Room ${e.room}: ` : ""}“${e.text || "no description"}”`;

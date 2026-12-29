@@ -8,7 +8,7 @@ const valid = {
   proseText: "",
   morningDate: "2026-06-03",
 };
-const reading = JSON.stringify({ issues: [{ entries: [{ id: "a", effect: "opened" }], summary: "Tap drips.", action: "", signals: [], dates: [], gaps: [] }], noIssue: [] });
+const reading = JSON.stringify({ issues: [{ entries: [{ id: "a", effect: "opened" }], summary: "Tap drips.", action: "Check the tap.", signals: [], dates: [], gaps: [] }], noIssue: [] });
 const post = (app: ReturnType<typeof createApp>, body: unknown) => app.request("/handover", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) });
 
 test("bad input is a 4xx and never reaches the model", async () => {

@@ -89,3 +89,22 @@ test("duplicate IDs keep both entries", async () => {
   expect(Object.values(h.sources).map((s) => s.text)).toEqual(["Bulb out.", "Lift stuck."]);
   expect(h.items).toHaveLength(2);
 });
+
+test("a stated time limit is checked against the log times, not guessed", async () => {
+  const events = [ev("a", "2026-06-01T01:00", "Form not sent."), ev("b", "2026-06-03T01:00", "Form still not sent, deadline is 48 hours.")];
+  const read = { issues: [issue([["a", "opened"], ["b", "update"]], "Form not sent.")] };
+  expect((await run({ events }, read)).items[0]!.flags.join()).toContain("48-hour limit has likely passed");
+  const recent = [ev("a", "2026-06-02T23:00", "Form not sent."), events[1]!];
+  expect((await run({ events: recent }, read)).items[0]!.flags.join()).not.toContain("limit");
+});
+
+test("small model slips are repaired towards open, not rejected", async () => {
+  const raw = JSON.stringify({ issues: [{ entries: [{ id: "a", effect: "pending" }], summary: "Leak by the lift.", dates: [{ when: "soon" }] }] });
+  const h = await run({ events: [ev("a", "2026-06-03T01:00", "Leak by the lift.", "resolved")] }, () => "Here it is:\n```json\n" + raw + "\n```");
+  expect(h.items[0]!.priority).toBe("pending");
+});
+
+test("an open compliance record is urgent even when the model does not say so", async () => {
+  const h = await run({ events: [{ ...ev("a", "2026-06-03T01:00", "Form not sent."), type: "compliance" }] }, { issues: [issue([["a", "opened"]], "Form not sent.")] });
+  expect(h.items[0]).toMatchObject({ priority: "act", why: "legal_reporting", action: "Check whether anything is still needed; no outcome is recorded." });
+});
