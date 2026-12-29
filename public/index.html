@@ -8,13 +8,14 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand"><strong id="hotel">Morning handover</strong><span id="shift">Shift ending 07:00</span></div>
-  <form id="form">
+<header>
+  <div class="bar">
+    <div class="hotel"><strong id="hotel">Morning handover</strong><span id="shift">Shift ending 07:00</span></div>
+    <button type="button" class="btn quiet" id="tour-start" hidden>Take the tour</button>
+  </div>
+  <form id="form" class="bar">
     <div id="mornings" class="mornings" role="group" aria-label="Mornings with a log"></div>
-    <label class="date"><span class="sr">Handover morning</span><input type="date" id="date" required></label>
-    <button class="btn">Open</button>
-    <button type="button" class="btn ghost" id="tour-start" hidden>Take the tour</button>
+    <label class="date">Other morning <input type="date" id="date" required></label>
   </form>
 </header>
 <div id="status" role="status" aria-live="polite" class="sr"></div>

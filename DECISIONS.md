@@ -4,7 +4,7 @@
 
 Built: the API, reconciliation across nights, source checks, the browser view, structured logs, offline tests and a live check against an answer key written before any code.
 
-The browser view is a list with the evidence beside it, because a manager scans first and verifies second. Its tour finds its examples by what a handover contains, not by room number.
+The browser view is one column: short titles to scan, and each item opens in place to show its evidence. The first version had a side panel with a second scrollbar and unlimited titles; it was hard to use, so it was replaced. Its tour finds its examples by what a handover contains, not by room number.
 
 Skipped on purpose: login, a database, editing or sending handovers, a multi-hotel dashboard and visual polish. None of them makes one handover more trustworthy.
 
@@ -26,6 +26,7 @@ The log has no issue IDs, and `status` is only true at the moment of writing. So
 | Missing entry, or a model that obeys a planted "all clear" | Every visible entry must be accounted for. Leftovers appear verbatim; an open record cannot be dismissed. |
 | Facts from the future | Later entries are removed before the model call. The 48-hour passport deadline, first logged on 30 May, cannot appear on 29 May. |
 | "Tomorrow" sliding to the wrong day | Resolved from the original entry. Written after midnight, it is flagged with both possible dates. |
+| One item hiding several unrelated notes | An item citing 3 or more excerpts from one night's written log is taken apart and each is shown on its own. A backup model did this on the live site. |
 | Provider failure | 502 with an explicit "not an all-clear", never an empty list. |
 
 **What this does not catch:** a wrong interpretation made only of real words, such as linking two unrelated entries or a mistranslation, and numbers spelled out as words. The original text beside every item is the backstop, helped by the second check below.
@@ -41,6 +42,7 @@ The pass mark was set before the first run: catch at least 4 of 5 planted mistak
 | Reader | Planted mistakes caught | False alarms on a correct handover |
 |---|---|---|
 | Nemotron 3.5 Super (another vendor) | no valid answer in 2 runs | 16 in the 1 run that finished |
+| Gemini 3.5 Flash-Lite (another vendor) | 1/5 in each of 3 runs | 0 in each of 3 runs |
 | `particle-1` | 4/5 in each of 3 runs | 0 in each of 3 runs |
 
 So `particle-1` does it, although it is usually also the writer. That makes the check less independent than I wanted: it may share the writer's blind spots. The mistake it missed, an item left out entirely, is already prevented by code. Several other calls were refused because the free pool was busy.
@@ -59,7 +61,15 @@ I relaxed one check after seeing results: the passports may be two correct items
 
 ## Known limits
 
-- **Free models.** Shared free pools return 429 at busy times and answer in 30 to 70 seconds. A busy model is asked up to 3 more times over 24 seconds, then the backup on a second provider (NVIDIA, Nemotron 3.5 Super) takes over. The backup scored 14/17 on 30 May and 8/13 on 29 May, so a handover written by it is weaker; `writtenBy` shows when that happened, and it is cached for 10 minutes instead of 14 days. Five other free NVIDIA models sent nothing within 85 seconds. Production needs a paid model.
+- **Free models.** Shared free pools return 429 at busy times and answer in 30 to 70 seconds. A busy model is asked up to 3 more times over 24 seconds, then a backup on another provider takes over; when the daily free limit is reached, it switches at once. `writtenBy` in the response names the model, and backup answers are cached for 10 minutes instead of 14 days.
+
+  | Model (free tier) | 29 May | 30 May | Time |
+  |---|---|---|---|
+  | `particle-1` (OpenRouter), first choice | 13/13 | 17/17 | 35 to 70 s |
+  | Gemini 3.5 Flash-Lite, first backup | 12/13 | 15/17 | 7 s |
+  | Nemotron 3.5 Super (NVIDIA), second backup | 12/13 | 14/17 | 65 to 90 s |
+
+  These are latest single runs. Gemini 3.8 Flash scored 13/13 once but was too slow or overloaded in every other try. On its free tier, Google may use the input to improve its products. Production needs a paid model.
 - **Consistency.** State and priority rules are fixed, but the model still chooses groupings and signals. Identical requests are served from a cache; a changed input is read afresh.
 - **Prose dates** are read from headings in English, ISO or Chinese style. Other formats are kept, flagged as undated and warned about.
 - **Time limits** such as "48 hours" are recognised in English only.

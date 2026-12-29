@@ -115,3 +115,17 @@ test("the model cannot call a record minor while the log marks it unresolved", a
   expect((await run({ events: [ev("a", "2026-06-03T01:00", "Tap drips.")] }, minor)).items[0]!.priority).toBe("pending");
   expect((await run({ events: [ev("a", "2026-06-03T01:00", "Tap drips.", "noted")] }, minor)).items[0]!.priority).toBe("fyi");
 });
+
+test("a bundle of unrelated notes is taken apart, so none hides behind another", async () => {
+  const proseText = "## Night of 2 June → morning 3 June\n\n- Lift stuck.\n\n- Safe jammed.\n\n- Tap drips.\n";
+  const ids = ["prose_1", "prose_2", "prose_3"];
+  const h = await run({ proseText }, { issues: [issue(ids.map((id) => [id, "opened"]), "Several things.")] });
+  expect(h.items.map((i) => i.refs)).toEqual(ids.map((id) => [id]));
+});
+
+test("a quote may differ in punctuation but not in words", async () => {
+  const events = [ev("a", "2026-06-03T01:00", "护照锁在里面，明天一早要赶飞机。")];
+  const say = (quote: string) => run({ events }, { issues: [issue([["a", "opened"]], "Passport is locked in.", { signals: [{ signal: "guest_blocked", entryId: "a", quote }] })] });
+  expect((await say("护照锁在里面,明天一早要赶飞机")).items[0]!.priority).toBe("act");
+  expect((await say("护照不见了")).items[0]!.priority).toBe("pending");
+});

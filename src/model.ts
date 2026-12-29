@@ -61,12 +61,24 @@ const userPrompt = (entries: Entry[]) =>
     1,
   )}`;
 
+// Models other than particle-1 link and separate issues less reliably, so they get these reminders after the entries.
+const GROUPING_NOTE = `
+
+Before answering, check your grouping:
+- For every entry that mentions a room or guest, look at the other entries for that room or guest. If one of them records the same stay, repair, charge or request, it belongs in the same issue. An empty-looking room belongs with the check-in that says it is occupied. A later update on a repair belongs with the first report of the fault.
+- Follow a charge through all its steps: missed arrival, charge applied, charge disputed is one issue.
+- One issue has one task. Checking a booking name and collecting a deposit are two issues, even for the same guest and room.
+- Never list the same matter twice, and never bundle unrelated matters: each check-in, small defect or finished complaint is its own issue.
+- signals: payment_uncollected is only for money never collected. A disputed charge, a refund the hotel owes and a name check are not payment_uncollected. minor is never for a guest's complaint.
+- dates: include a stay's end date when an entry states it, and a scheduled repair day.
+- Every open issue needs an action.`;
+
 export class GenerationError extends Error {}
 
 export type Complete = (messages: { role: string; content: string }[], model: string, schema?: z.ZodType) => Promise<string>;
 
 // Best score first, then a different provider, so one busy pool does not stop the handover.
-export const DEFAULT_MODELS = ["particle-ai/particle-1:free", "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"];
+export const DEFAULT_MODELS = ["particle-ai/particle-1:free", "gemini:gemini-3.5-flash-lite", "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"];
 export const REVIEWER = "particle-ai/particle-1:free"; // chosen with scripts/check-review.ts
 export const models = () => {
   const set = (process.env.MODELS || "").split(",").map((m) => m.trim()).filter(Boolean);
@@ -76,33 +88,38 @@ export const models = () => {
 const CALL_MS = 95_000;
 const BUDGET_MS = 225_000; // all attempts together; with the second check this stays below the host's 300 s limit
 
-// "nvidia:<model>" goes to NVIDIA's API, anything else to OpenRouter. Two providers, because shared free pools are often full.
+// Three providers, because shared free pools are often full. "nvidia:<model>" and "gemini:<model>" name theirs; anything else is OpenRouter.
+// Each has its own switch to limit hidden reasoning, which otherwise pushes answers past 100 s.
+const PROVIDERS = {
+  openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", key: "OPENROUTER_API_KEY", schema: true, extra: { reasoning: { enabled: false }, seed: 7 } },
+  nvidia: { url: "https://integrate.api.nvidia.com/v1/chat/completions", key: "NVIDIA_API_KEY", schema: false, extra: { chat_template_kwargs: { enable_thinking: false }, seed: 7 } },
+  gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: "GEMINI_API_KEY", schema: true, extra: { reasoning_effort: "low" } },
+};
+
 export const callProvider: Complete = async (messages, spec, schema = readingSchema) => {
-  const nvidia = spec.startsWith("nvidia:");
-  const model = nvidia ? spec.slice(7) : spec;
-  const keyName = nvidia ? "NVIDIA_API_KEY" : "OPENROUTER_API_KEY";
-  const key = process.env[keyName];
-  if (!key) throw new GenerationError(`${keyName} is not set`);
-  const send = () => fetch(nvidia ? "https://integrate.api.nvidia.com/v1/chat/completions" : "https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "X-Title": "night-shift-handover" },
-    signal: AbortSignal.timeout(CALL_MS),
-    body: JSON.stringify({
-      model,
-      messages,
-      temperature: 0,
-      seed: 7,
-      max_tokens: 12_000,
-      // Hidden reasoning pushed every free model past 100 s; without it they answer in about 50 s.
-      ...(nvidia
-        ? { chat_template_kwargs: { enable_thinking: false } }
-        : { reasoning: { enabled: false }, response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: z.toJSONSchema(schema) } } }),
-    }),
-  });
+  const [, name, id] = /^(nvidia|gemini):(.+)$/.exec(spec) ?? [];
+  const provider = PROVIDERS[(name as keyof typeof PROVIDERS) ?? "openrouter"];
+  const key = process.env[provider.key];
+  if (!key) throw new GenerationError(`${provider.key} is not set`);
+  const send = () =>
+    fetch(provider.url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(!name && { "X-Title": "night-shift-handover" }) },
+      signal: AbortSignal.timeout(CALL_MS),
+      body: JSON.stringify({
+        model: id ?? spec,
+        messages,
+        temperature: 0,
+        max_tokens: 12_000,
+        ...provider.extra,
+        ...(provider.schema && { response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: z.toJSONSchema(schema) } } }),
+      }),
+    });
   // A connection that never opened is worth one more try; a timeout is not.
   let res = await send().catch((e: Error) => (e instanceof TypeError ? send() : Promise.reject(e)));
   // Shared free pools often clear within seconds, and the first model scores best, so ask again before moving on.
-  for (let n = 1; res.status === 429 && n <= 3; n++) {
+  for (let n = 1; (res.status === 429 || res.status === 503) && n <= 3; n++) {
+    if ((await res.text()).includes("per-day")) throw new GenerationError("daily free limit reached"); // waiting will not help
     await new Promise((r) => setTimeout(r, n * Number(process.env.BUSY_RETRY_MS ?? 4000)));
     res = await send();
   }
@@ -136,7 +153,7 @@ export async function read(entries: Entry[], problems: (r: Reading) => string[],
   for (const model of chain) {
     if (!timeLeft()) break;
     let best: { reading: Reading; bad: number } | null = null;
-    const messages = [{ role: "system", content: SYSTEM }, { role: "user", content: userPrompt(entries) }];
+    const messages = [{ role: "system", content: SYSTEM }, { role: "user", content: userPrompt(entries) + (/^(nvidia|gemini):/.test(model) ? GROUPING_NOTE : "") }];
     for (let attempt = 1; attempt <= 2 && timeLeft(); attempt++) {
       const started = Date.now();
       try {

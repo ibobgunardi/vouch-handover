@@ -43,14 +43,26 @@ export function unsupported(text: string, cited: Entry[]): string[] {
   return [...new Set(bad)];
 }
 
+// Quotes must match word for word; punctuation and spacing may differ, because models tidy those up.
+const wordsOnly = (s: string) => squash(s).replace(/[^\p{L}\p{N}]+/gu, "");
 const quoted = (q: { entryId: string; quote: string }, issue: Issue, ctx: Ctx) => {
   const e = ctx.byId.get(q.entryId);
-  const quote = squash(q.quote);
-  return !!e && issue.entries.some((x) => x.id === q.entryId) && quote.length > 1 && facts(e).includes(quote);
+  const quote = wordsOnly(q.quote);
+  return !!e && issue.entries.some((x) => x.id === q.entryId) && quote.length > 1 && wordsOnly(facts(e)).includes(quote);
 };
 
 // Words whose meaning depends on the day they are read. They are flagged, not sent back: a retry took 50 s and rarely helped.
 const RELATIVE = /\b(today|tomorrow|tonight|yesterday|last night|(?:this|next|in the|the following) (?:morning|evening|afternoon|night))\b/i;
+
+// A thread follows one matter across nights. Three or more excerpts from one night's written log are a bundle of unrelated notes.
+function isBundle(issue: Issue, ctx: Ctx): boolean {
+  const perNight = new Map<string | null, number>();
+  for (const id of new Set(issue.entries.map((e) => e.id))) {
+    const e = ctx.byId.get(id);
+    if (e?.kind === "prose") perNight.set(e.morning, (perNight.get(e.morning) ?? 0) + 1);
+  }
+  return Math.max(0, ...perNight.values()) > 2;
+}
 
 export function problemsIn(r: Reading, ctx: Ctx): string[] {
   const out: string[] = [];
@@ -66,6 +78,7 @@ export function problemsIn(r: Reading, ctx: Ctx): string[] {
       if (e) cited.push(e);
       else out.push(`${name} cites unknown entry ${id}`);
     }
+    if (isBundle(issue, ctx)) out.push(`${name} bundles unrelated entries; give each matter its own issue`);
     for (const t of [issue.summary, issue.action, ...issue.gaps]) {
       const bad = unsupported(t, cited);
       if (bad.length) out.push(`${name}: ${bad.map((b) => `"${b}"`).join(", ")} not found in its entries (${issue.entries.map((e) => e.id).join(", ")})`);
@@ -251,7 +264,7 @@ export async function buildHandover(req: HandoverRequest, log: Log, complete: Co
 
   result.writtenBy = model;
 
-  const issues = reading.issues.filter((i) => i.entries.some((e) => ctx.byId.has(e.id)));
+  const issues = reading.issues.filter((i) => i.entries.some((e) => ctx.byId.has(e.id)) && !isBundle(i, ctx)); // a bundle's entries are shown one by one below
   const covered = new Set(issues.flatMap((i) => i.entries.map((e) => e.id)));
   for (const e of entries) {
     if (covered.has(e.id)) continue;
