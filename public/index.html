@@ -88,7 +88,7 @@ async function load() {
     if (!res.ok || !body?.items) throw new Error(body?.error ? `${body.error}${body.requestId ? ` (request ${body.requestId})` : ""}` : `The service answered ${res.status}.`);
     if (mine !== current) return;
     $("title").textContent = `Morning handover · ${feed.hotel.name}`;
-    $("status").textContent = `Shift ending ${body.morningDate}, 07:00`;
+    $("status").textContent = `Shift ending ${body.morningDate}, 07:00${body.items.length ? ` · second check ${body.secondCheck === "done" ? "done" : "not done"}` : ""}`;
     render(body);
   } catch (e) {
     if (mine !== current) return;

@@ -37,7 +37,7 @@ test("a repeated request returns the same handover without a second model call",
   const app = createApp(model);
   const [a, b] = [await (await post(app, valid)).json(), await (await post(app, valid)).json()];
   expect(a).toEqual(b);
-  expect(model).toHaveBeenCalledTimes(1);
+  expect(model).toHaveBeenCalledTimes(2); // writer and second reader, once each
   expect(a.sources.a.text).toBe(valid.events[0]!.description); // evidence is returned untouched
 });
 
@@ -47,4 +47,15 @@ test("logs name the hotel, night and reason but no guest or log text", async () 
   const lines = log.mock.calls.map((c) => String(c[0]));
   expect(lines.some((l) => { const j = JSON.parse(l); return j.step === "item" && j.hotel === "h" && j.morning === "2026-06-03" && j.why === "open"; })).toBe(true);
   expect(lines.join()).not.toMatch(/Ana Secret|Tap drips/);
+});
+
+test("the second check only adds pointers, and its failure never blocks a handover", async () => {
+  const answer = (findings: unknown) => createApp(async (m) => (m[0]!.content.includes("second reader") ? JSON.stringify({ findings }) : reading));
+  const f = { item: 0, kind: "contradicts_source", entryId: "a", quote: "Tap drips.", reason: "x" };
+  const flagged = await (await post(answer([f, { ...f, quote: "not in the log" }, { ...f, item: 7 }]), valid)).json();
+  expect(flagged.items[0].flags.filter((x: string) => x.startsWith("Second check"))).toHaveLength(1);
+  expect(flagged).toMatchObject({ secondCheck: "done", items: [{ text: "Check the tap. Tap drips.", priority: "pending" }] });
+  const broken = await post(answer("nonsense"), valid);
+  expect(broken.status).toBe(200);
+  expect(await broken.json()).toMatchObject({ secondCheck: "not_done", items: [{ priority: "pending" }] });
 });

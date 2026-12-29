@@ -13,7 +13,7 @@ The first request for a given input takes 30 to 70 seconds on a free model; repe
 
 ## Run it
 
-Node 22.18 or newer. Copy `.env.example` to `.env` and add an OpenRouter key.
+Node 22.18 or newer. Copy `.env.example` to `.env` and add an OpenRouter key; an NVIDIA key enables the backup.
 
 ```sh
 npm install
@@ -29,8 +29,9 @@ node --env-file=.env scripts/run-file.ts test/fixtures/unseen.json   # a hotel t
 2. `src/handover.ts` removes everything after 07:00 on the requested morning, before the model sees anything.
 3. `src/model.ts` asks a model to group entries into issues and word them.
 4. `src/handover.ts` checks that answer against the sources, then sets state, dates and priority in code.
+5. `src/review.ts` has a second AI pass compare the result with the log. It can only add warnings.
 
-Extra response fields: `action` and `summary` (the two halves of `text`), `flags` (gaps, contradictions, unclear dates), `why` (the rule behind the priority), and `notShown` (entries that did not become items).
+Extra response fields: `action` and `summary` (the two halves of `text`), `flags` (gaps, contradictions, unclear dates), `why` (the rule behind the priority), `notShown` (entries that did not become items) and `secondCheck` (`done` or `not_done`).
 
 ## Debugging a bad handover
 
@@ -39,6 +40,7 @@ Logs are one JSON object per line. Filter by `requestId` (also in the `X-Request
 - `input.read`: how many entries were visible and how many fell after the cutoff
 - `model.read` / `model.failed`: model, duration and which checks failed
 - `item`: source IDs, state, priority and `why`
+- `review.done` / `review.failed`: what the second check found, or why it did not run
 - `handover.failed`: the reason for an error response
 
 See [DECISIONS.md](DECISIONS.md) for trade-offs and [docs/PRD.md](docs/PRD.md) for the analysis done before coding.

@@ -5,7 +5,9 @@ import { bodyLimit } from "hono/body-limit";
 import { buildHandover, type Handover } from "./handover.ts";
 import { requestSchema } from "./input.ts";
 import { makeLog } from "./log.ts";
-import { type Complete, GenerationError, callProvider, models } from "./model.ts";
+import { type Complete, GenerationError, callProvider, models, REVIEWER } from "./model.ts";
+
+import { addSecondCheck } from "./review.ts";
 
 const DAY_S = 24 * 3600;
 
@@ -52,6 +54,7 @@ export function createApp(complete: Complete = callProvider) {
     try {
       log("request.accepted", { input: hash.slice(0, 12) });
       const handover = await buildHandover(req, log, complete, models());
+      await addSecondCheck(handover, log, complete, process.env.REVIEWER || REVIEWER);
       await store.set(hash, handover).catch(() => log("cache.failed"));
       return c.json(handover);
     } catch (e) {

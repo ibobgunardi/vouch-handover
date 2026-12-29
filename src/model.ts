@@ -63,20 +63,21 @@ const userPrompt = (entries: Entry[]) =>
 
 export class GenerationError extends Error {}
 
-export type Complete = (messages: { role: string; content: string }[], model: string) => Promise<string>;
+export type Complete = (messages: { role: string; content: string }[], model: string, schema?: z.ZodType) => Promise<string>;
 
 // Best score first, then a different provider, so one busy pool does not stop the handover.
-export const DEFAULT_MODELS = ["particle-ai/particle-1:free", "nvidia:minimaxai/minimax-m3.1-flash", "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3.5-super-vl:free"];
+export const DEFAULT_MODELS = ["particle-ai/particle-1:free", "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"];
+export const REVIEWER = "particle-ai/particle-1:free"; // chosen with scripts/check-review.ts
 export const models = () => {
   const set = (process.env.MODELS || "").split(",").map((m) => m.trim()).filter(Boolean);
   return set.length ? set : DEFAULT_MODELS;
 };
 
 const CALL_MS = 95_000;
-const BUDGET_MS = 240_000; // all attempts together, below the host's 300 s limit
+const BUDGET_MS = 225_000; // all attempts together; with the second check this stays below the host's 300 s limit
 
 // "nvidia:<model>" goes to NVIDIA's API, anything else to OpenRouter. Two providers, because shared free pools are often full.
-export const callProvider: Complete = async (messages, spec) => {
+export const callProvider: Complete = async (messages, spec, schema = readingSchema) => {
   const nvidia = spec.startsWith("nvidia:");
   const model = nvidia ? spec.slice(7) : spec;
   const keyName = nvidia ? "NVIDIA_API_KEY" : "OPENROUTER_API_KEY";
@@ -93,11 +94,18 @@ export const callProvider: Complete = async (messages, spec) => {
       seed: 7,
       max_tokens: 12_000,
       // Hidden reasoning pushed every free model past 100 s; without it they answer in about 50 s.
-      ...(!nvidia && { reasoning: { enabled: false }, response_format: { type: "json_schema", json_schema: { name: "reading", strict: true, schema: z.toJSONSchema(readingSchema) } } }),
+      ...(nvidia
+        ? { chat_template_kwargs: { enable_thinking: false } }
+        : { reasoning: { enabled: false }, response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: z.toJSONSchema(schema) } } }),
     }),
   });
   // A connection that never opened is worth one more try; a timeout is not.
-  const res = await send().catch((e: Error) => (e instanceof TypeError ? send() : Promise.reject(e)));
+  let res = await send().catch((e: Error) => (e instanceof TypeError ? send() : Promise.reject(e)));
+  if (res.status === 429) {
+    // Shared free pools often clear within seconds, and the first model scores best, so ask it once more before moving on.
+    await new Promise((r) => setTimeout(r, Number(process.env.BUSY_RETRY_MS ?? 4000)));
+    res = await send();
+  }
   if (!res.ok) throw new GenerationError(`model provider answered ${res.status}`);
   const body = (await res.json()) as { choices?: { message?: { content?: string }; finish_reason?: string }[] };
   const choice = body.choices?.[0];

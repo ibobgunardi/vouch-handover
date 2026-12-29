@@ -26,7 +26,22 @@ The log has no issue IDs, and `status` is only true at the moment of writing. So
 | "Tomorrow" sliding to the wrong day | Resolved from the original entry. Written after midnight, it is flagged with both possible dates. |
 | Provider failure | 502 with an explicit "not an all-clear", never an empty list. |
 
-**What this does not catch:** a wrong interpretation made only of real words, such as linking two unrelated entries or a mistranslation, and numbers spelled out as words. The original text beside every item is the backstop.
+**What this does not catch:** a wrong interpretation made only of real words, such as linking two unrelated entries or a mistranslation, and numbers spelled out as words. The original text beside every item is the backstop, helped by the second check below.
+
+## Second check: a tested bet
+
+The first idea was one AI that picks the model and another that does the work. We dropped it: every request is the same job, so routing adds a call and a point of failure without a real choice to make.
+
+Instead, a second AI pass compares the finished handover with the original log. It can only add a pointer ("Second check disagrees, compare with…") and must quote the log exactly. It cannot change, hide or reorder anything, and if it fails the handover still goes out marked `secondCheck: "not_done"`.
+
+The pass mark was set before the first run: catch at least 4 of 5 planted mistakes, with at most 1 false alarm on a correct handover (`scripts/check-review.ts`).
+
+| Reader | Planted mistakes caught | False alarms on a correct handover |
+|---|---|---|
+| Nemotron 3.5 Super (another vendor) | no valid answer in 2 runs | 16 in the 1 run that finished |
+| `particle-1` | 4/5 in each of 3 runs | 0 in each of 3 runs |
+
+So `particle-1` does it, although it is usually also the writer. That makes the check less independent than I wanted: it may share the writer's blind spots. The mistake it missed, an item left out entirely, is already prevented by code. Several other calls were refused because the free pool was busy.
 
 ## Where AI helped, and one thing I checked
 
@@ -42,7 +57,7 @@ I relaxed one check after seeing results: the passports may be two correct items
 
 ## Known limits
 
-- **Free models.** Shared free pools return 429 at busy times and answer in 30 to 70 seconds. When one is busy or fails, the next model in the list is tried at once, including models on a second provider (NVIDIA). The backups have not been scored against the answer key yet; one scored 11/17 with an earlier prompt. Production needs a paid model.
+- **Free models.** Shared free pools return 429 at busy times and answer in 30 to 70 seconds. A busy model is asked once more after 4 seconds, then the backup on a second provider (NVIDIA, Nemotron 3.5 Super) takes over. The backup scored 14/17 on 30 May, so a handover written by it is weaker. Five other free NVIDIA models sent nothing within 85 seconds. Production needs a paid model.
 - **Consistency.** State and priority rules are fixed, but the model still chooses groupings and signals. Identical requests are served from a cache; a changed input is read afresh.
 - **Prose dates** are read from headings in English, ISO or Chinese style. Other formats are kept, flagged as undated and warned about.
 - **Time limits** such as "48 hours" are recognised in English only.

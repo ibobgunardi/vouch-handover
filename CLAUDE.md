@@ -8,6 +8,7 @@ Night-shift handover service. Read `docs/PRD.md` first; `test/answer-key.ts` is 
 - **No sample-specific rules.** No room numbers, names or phrases from `public/data/` in `src/`.
 - **Filter before the model.** Entries after 07:00 hotel time on the requested morning are removed before the model call, so the future cannot leak in.
 - **Open unless an entry says closed.** Silence and "I assume it's fine" are not resolutions.
+- **The second check only adds warnings.** It never edits, hides or reorders items. Rerun `scripts/check-review.ts` before changing its model or prompt.
 - **Logs:** one JSON line per step with `requestId`, `hotel`, `morning`. No guest names or log text.
 - Before committing: `npm run typecheck && npm test`. After changing the prompt or checks, also `npm run test:live`.
 - Small commits, no squashing. Keys live in `.env` or host settings, never in git.

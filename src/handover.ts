@@ -13,6 +13,7 @@ export type Handover = {
   sources: Record<string, { text: string; [k: string]: unknown }>;
   warnings: string[];
   notShown: { ref: string; reason: string }[];
+  secondCheck: "done" | "not_done";
 };
 
 type Ctx = { byId: Map<string, Entry>; morning: string; tz: string };
@@ -214,7 +215,7 @@ export async function buildHandover(req: HandoverRequest, log: Log, complete: Co
   const morning = req.morningDate;
   const { entries: all, undatedHeadings } = toEntries(req);
   const warnings: string[] = [];
-  const result: Handover = { morningDate: morning, items: [], sources: {}, warnings, notShown: [] };
+  const result: Handover = { morningDate: morning, items: [], sources: {}, warnings, notShown: [], secondCheck: "not_done" };
 
   // Everything after the cutoff goes before the model sees anything, so later facts cannot leak in.
   const entries = all.filter((e) => e.morning === null || e.morning <= morning);
