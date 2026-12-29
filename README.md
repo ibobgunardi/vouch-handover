@@ -13,7 +13,7 @@ The first request for a given input takes 30 to 70 seconds on a free model; repe
 
 ## Run it
 
-Node 22.18 or newer. Copy `.env.example` to `.env` and add an OpenRouter key; an NVIDIA key enables the backup.
+Node 24. Copy `.env.example` to `.env` and add an OpenRouter key; an NVIDIA key enables the backup.
 
 ```sh
 npm install
