@@ -58,7 +58,16 @@ export function createApp(complete: Complete = callProvider) {
       log("request.accepted", { input: hash.slice(0, 12) });
       const handover = await buildHandover(req, log, complete, models());
       await addSecondCheck(handover, log, complete, process.env.REVIEWER || REVIEWER);
-      await store.set(hash, handover, handover.writtenBy === models()[0] ? KEEP_S : KEEP_BACKUP_S).catch(() => log("cache.failed"));
+      const best = handover.writtenBy === models()[0];
+      if (!best) {
+        // Another request may have saved a first-choice answer meanwhile; a backup answer must not replace it.
+        const better = (await store.get(hash).catch(() => null)) as Handover | null | undefined;
+        if (better?.writtenBy === models()[0]) {
+          log("cache.kept_better", { model: handover.writtenBy });
+          return c.json(better);
+        }
+      }
+      await store.set(hash, handover, best ? KEEP_S : KEEP_BACKUP_S).catch(() => log("cache.failed"));
       return c.json(handover);
     } catch (e) {
       const known = e instanceof GenerationError;

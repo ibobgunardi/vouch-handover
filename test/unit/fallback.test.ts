@@ -46,3 +46,27 @@ test("both providers busy is an error, not an empty handover", async () => {
   expect(res.status).toBe(502);
   expect(await res.json()).not.toHaveProperty("items");
 });
+
+test("a backup answer never replaces a first-choice answer saved meanwhile", async () => {
+  vi.stubEnv("OPENROUTER_API_KEY", "or-test");
+  vi.stubEnv("NVIDIA_API_KEY", "nv-test");
+  vi.stubEnv("BUSY_RETRY_MS", "0");
+  vi.stubEnv("MODELS", "first:free,nvidia:maker/second");
+  let busy = true;
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  vi.stubGlobal("fetch", async (url: string) => {
+    const ok = Response.json({ choices: [{ message: { content }, finish_reason: "stop" }] });
+    if (url.includes("nvidia")) return held.then(() => ok);
+    return busy ? Response.json({}, { status: 429 }) : ok;
+  });
+  const app = createApp();
+  const send = () => app.request("/handover", { method: "POST", body });
+  const slow = send(); // busy, so it waits on the backup
+  await new Promise((r) => setTimeout(r, 50));
+  busy = false;
+  expect(await (await send()).json()).toMatchObject({ writtenBy: "first:free" });
+  release();
+  expect(await (await slow).json()).toMatchObject({ writtenBy: "first:free" });
+  expect(await (await send()).json()).toMatchObject({ writtenBy: "first:free" });
+});

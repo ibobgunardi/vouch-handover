@@ -158,6 +158,7 @@ function assemble(issue: Issue, ctx: Ctx): Item | "closed_before" {
   }
 
   if (open) flags.push(...passedLimits(cited, ctx));
+  if (open && !issue.action.trim()) flags.push("No outcome is recorded; check whether anything is still needed.");
 
   const signals = new Set(issue.signals.filter((s) => quoted(s, issue, ctx)).map((s) => s.signal));
   // The log's own category outranks the model here: an open compliance record is always a reporting duty.
@@ -172,7 +173,7 @@ function assemble(issue: Issue, ctx: Ctx): Item | "closed_before" {
   else if (signals.has("minor") && !cited.some(openStatus)) [priority, why] = ["fyi", "minor"];
 
   // Wording that fails the checks is replaced by the original text, never shipped.
-  const [summary, action] = [issue.summary.trim(), open ? issue.action.trim() || "Check whether anything is still needed; no outcome is recorded." : ""];
+  const [summary, action] = [issue.summary.trim(), open ? issue.action.trim() : ""];
   const says = [action, summary].filter(Boolean).join(" "); // the action comes first
   const ok = ![summary, action].some((t) => unsupported(t, cited).length);
   if (ok && RELATIVE.test(says)) flags.push("Words such as “tomorrow” count from the original entry, not from this handover.");

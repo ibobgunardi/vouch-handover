@@ -106,7 +106,8 @@ test("small model slips are repaired towards open, not rejected", async () => {
 
 test("an open compliance record is urgent even when the model does not say so", async () => {
   const h = await run({ events: [{ ...ev("a", "2026-06-03T01:00", "Form not sent."), type: "compliance" }] }, { issues: [issue([["a", "opened"]], "Form not sent.")] });
-  expect(h.items[0]).toMatchObject({ priority: "act", why: "legal_reporting", action: "Check whether anything is still needed; no outcome is recorded." });
+  expect(h.items[0]).toMatchObject({ priority: "act", why: "legal_reporting", action: "" });
+  expect(h.items[0]!.flags.join()).toContain("No outcome is recorded");
 });
 
 test("the model cannot call a record minor while the log marks it unresolved", async () => {
