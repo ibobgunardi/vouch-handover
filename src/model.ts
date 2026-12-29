@@ -65,7 +65,8 @@ export class GenerationError extends Error {}
 
 export type Complete = (messages: { role: string; content: string }[], model: string) => Promise<string>;
 
-export const DEFAULT_MODELS = ["particle-ai/particle-1:free", "nvidia/nemotron-3.5-super-vl:free"];
+// Best score first, then a different provider, so one busy pool does not stop the handover.
+export const DEFAULT_MODELS = ["particle-ai/particle-1:free", "nvidia:minimaxai/minimax-m3.1-flash", "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3.5-super-vl:free"];
 export const models = () => {
   const set = (process.env.MODELS || "").split(",").map((m) => m.trim()).filter(Boolean);
   return set.length ? set : DEFAULT_MODELS;

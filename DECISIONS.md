@@ -42,7 +42,7 @@ I relaxed one check after seeing results: the passports may be two correct items
 
 ## Known limits
 
-- **Free models.** Shared free pools return 429 at busy times and answer in 30 to 70 seconds. A second model is the fallback, but it scored lower with an earlier prompt (11/17) and has not been rescored. Production needs a paid model.
+- **Free models.** Shared free pools return 429 at busy times and answer in 30 to 70 seconds. When one is busy or fails, the next model in the list is tried at once, including models on a second provider (NVIDIA). The backups have not been scored against the answer key yet; one scored 11/17 with an earlier prompt. Production needs a paid model.
 - **Consistency.** State and priority rules are fixed, but the model still chooses groupings and signals. Identical requests are served from a cache; a changed input is read afresh.
 - **Prose dates** are read from headings in English, ISO or Chinese style. Other formats are kept, flagged as undated and warned about.
 - **Time limits** such as "48 hours" are recognised in English only.
