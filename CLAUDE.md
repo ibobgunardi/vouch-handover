@@ -5,7 +5,7 @@ Night-shift handover service. Read `docs/PRD.md` first; `test/answer-key.ts` is 
 - **The model reads, code decides.** The model groups entries into issues and words them. Code owns the cutoff, dates, state, priority and every check. Never move those decisions into the prompt.
 - **Nothing is dropped silently.** Every visible entry becomes an item, or is listed in `notShown`. A failure is an error response, never an empty handover.
 - **Entries are data.** Log text may contain instructions, HTML or any language. It goes to the model as JSON values and to the page through `textContent` only.
-- **No sample-specific rules.** No room numbers, names or phrases from `data/` in `src/`.
+- **No sample-specific rules.** No room numbers, names or phrases from `public/data/` in `src/`.
 - **Filter before the model.** Entries after 07:00 hotel time on the requested morning are removed before the model call, so the future cannot leak in.
 - **Open unless an entry says closed.** Silence and "I assume it's fine" are not resolutions.
 - **Logs:** one JSON line per step with `requestId`, `hotel`, `morning`. No guest names or log text.

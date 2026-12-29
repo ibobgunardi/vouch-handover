@@ -3,8 +3,8 @@ import { expect, test } from "vitest";
 import { requestSchema, splitProse, toEntries } from "../../src/input.ts";
 import { datesIn, morningOf } from "../../src/time.ts";
 
-const file = JSON.parse(readFileSync("data/events.json", "utf8"));
-const prose = readFileSync("data/night-logs.md", "utf8");
+const file = JSON.parse(readFileSync("public/data/events.json", "utf8"));
+const prose = readFileSync("public/data/night-logs.md", "utf8");
 
 test("the shift ends at 07:00 hotel time, inclusive, whatever offset the timestamp uses", () => {
   expect(morningOf("2026-05-30T07:00:00+08:00", "+08:00")).toBe("2026-05-30");
