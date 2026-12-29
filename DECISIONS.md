@@ -91,4 +91,4 @@ The second surprise came from the live site: a weaker backup answer overwrote a 
 
 ## Time
 
-29 Dec 2026, WIB. Planning started 10:58, first code 11:02. TODO: stop time.
+29 December 2026, 10:58 to 13:13 WIB: about 2 hours 15 minutes including planning, so slightly over the 2 hours. The core service took about the first hour; the rest went into the live deployment, backup models and the browser view.
