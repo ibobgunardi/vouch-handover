@@ -4,7 +4,7 @@ import type { Log } from "./log.ts";
 import { prettyDate } from "./time.ts";
 
 export const EFFECTS = ["opened", "update", "resolved", "assumed_resolved", "reopened", "info"] as const;
-export const SIGNALS = ["guest_blocked", "legal_reporting", "payment_uncollected", "active_hazard", "minor"] as const;
+export const SIGNALS = ["person_at_risk", "guest_blocked", "legal_reporting", "payment_uncollected", "active_hazard", "minor"] as const;
 
 const quoteOf = { entryId: z.string(), quote: z.string() };
 
@@ -38,6 +38,7 @@ Rules
 4. summary: one or two short plain-English sentences: where, what, and the latest known position, including earlier history that matters. Use only facts in the entries you listed. Keep names, room numbers and amounts exactly as written. Write numbers as digits. Do not calculate, add causes, or say anything happened unless an entry says so. Attribute claims ("guest says"). The reader may see this days later, so never use relative time ("today", "tomorrow", "tonight", "this morning", "in the morning", "is leaving"): write "planned to leave" or "was scheduled"; software adds the dates.
 5. action: one short imperative sentence for the morning team based only on the entries, or "" only when every entry is info or resolved. An open issue always has an action, even if it is only to check on someone. The same ban on relative time applies. If money, blame or approval is undecided, the action is to check or decide, not to charge, refund or approve. Never presume an outcome no entry reports: not "confirm the deadline was met" or "confirm the repair was completed", but "submit the reports" or "check the repair goes ahead".
 6. signals, each with an exact quote copied from that entry in its original language:
+   person_at_risk = anyone's health or physical safety was or is in danger: illness, pain, injury, a fall, violence, a missing person, fire or gas near people. Use it even when help was declined, the person said they were fine, or the record is marked resolved;
    guest_blocked = a guest cannot get to their belongings, room or travel documents, or cannot leave;
    legal_reporting = a report to authorities is still outstanding;
    payment_uncollected = money the guest owes was never collected and still should be (not when it is waived, disputed or only proposed);

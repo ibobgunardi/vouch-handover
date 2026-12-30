@@ -53,23 +53,38 @@ AI helped most with reading mixed-language prose and linking entries that share 
 
 **Claim checked:** the model was supposed to mark overdue legal reports as urgent. **Checked against:** `test/answer-key.ts`, with `npm run test:live`. **Result:** in one of two 29 May runs it left the signal out, and four unsubmitted passports dropped from `act` to `pending`. **Fix:** an open record of type `compliance` is now urgent by rule, with a unit test (commit `54a1550`). The next live run scored 13/13.
 
+## Changed after review: people first
+
+The reviewers tested a guest with chest pain, and it was not listed as urgent. They were right. The urgency rules covered building hazards, blocked guests, legal reports and money, but not a person's health. The answer key had the same blind spot: it expected room 301 (unwell, declined an ambulance) under `pending`, so a full score proved nothing about this.
+
+- **New top rule, `person_at_risk`.** Illness, injury, falls, violence, and fire or gas come before everything else.
+- **Code checks it too** (`src/safety.ts`): a word list in English, Indonesian, Chinese and Japanese works even when the model gives no signal. It leans towards false alarms on purpose.
+- **"Resolved" does not hide it.** A closed medical or safety event is still listed first on its own morning, with "check how they are".
+- **Answer key changed:** 301 is now `act` on both mornings, for the reason above.
+
+They also saw a wifi complaint and room 205's check-in go missing in some runs. The model could set a written note aside, or close it although the writer only assumed it was fine. Code now refuses both for longer notes, and attaches a finished check-in to the open item about the same room and guest.
+
+Checked with `test/unit/safety.test.ts` and `test/fixtures/safety.json`, a hotel written for this with emergencies among ordinary urgent work. `particle-1` and Gemini Flash-Lite each put all four emergencies first, in one run each.
+
 ## Results
 
-Last live run per morning, `particle-ai/particle-1:free`: 29 May 13/13, 30 May 17/17. A second hotel with other rooms, another timezone, Indonesian and Japanese entries and a planted instruction was read by eye and was correct (`test/fixtures/unseen.json`). These are few runs of one model, not a reliability figure.
+Last live run per morning, after the safety change, `particle-ai/particle-1:free`: 29 May 13/13, 30 May 17/17. A second hotel with other rooms, another timezone, Indonesian and Japanese entries and a planted instruction was read by eye and was correct (`test/fixtures/unseen.json`). These are few runs of one model, not a reliability figure.
 
 I relaxed one check after seeing results: the passports may be two correct items instead of one, as long as each has the right state and priority.
 
 ## Known limits
 
+- **The safety word list is not complete.** Unusual wording or another language depends on the model alone.
+- **Short remarks can still be set aside.** The check on dismissed notes covers those with a number or at least 25 words. In the latest runs Gemini Flash-Lite left out the coffee machine note on both mornings; it is then listed in `notShown`.
 - **Free models.** Shared free pools return 429 at busy times and answer in 30 to 70 seconds. A busy model is asked up to 3 more times over 24 seconds, then a backup on another provider takes over; when the daily free limit is reached, it switches at once. `writtenBy` in the response names the model, and backup answers are cached for 10 minutes instead of 14 days.
 
   | Model (free tier) | 29 May | 30 May | Time |
   |---|---|---|---|
-  | `particle-1` (OpenRouter), first choice | 13/13 | 17/17 | 35 to 70 s |
-  | Gemini 3.5 Flash-Lite, first backup | 12/13 | 15/17 | 7 s |
+  | `particle-1` (OpenRouter), first choice | 13/13 | 17/17 | 35 to 91 s |
+  | Gemini 3.5 Flash-Lite, first backup | 10/13 | 16/17 | 8 to 19 s |
   | Nemotron 3.5 Super (NVIDIA), second backup | 12/13 | 14/17 | 65 to 90 s |
 
-  These are latest single runs. Gemini 3.8 Flash scored 13/13 once but was too slow or overloaded in every other try. On its free tier, Google may use the input to improve its products. Production needs a paid model.
+  These are latest single runs; Nemotron was not rerun after the safety change. Gemini 3.8 Flash scored 13/13 once but was too slow or overloaded in every other try. On its free tier, Google may use the input to improve its products. Production needs a paid model.
 - **Consistency.** State and priority rules are fixed, but the model still chooses groupings and signals. Identical requests are served from a cache; a changed input is read afresh.
 - **Prose dates** are read from headings in English, ISO or Chinese style. Other formats are kept, flagged as undated and warned about.
 - **Time limits** such as "48 hours" are recognised in English only.

@@ -84,7 +84,7 @@ This is our answer key and becomes the main test. Priorities are [CALL]; the fac
 | pending | still_open | 112 out of order, part on order |
 | pending | still_open | 309 name check with OTA |
 | pending | new_tonight | Breakfast complaint, details missing |
-| pending | new_tonight | 301 guest unwell, no follow-up recorded |
+| act (was pending; see DECISIONS.md, "people first") | new_tonight | 301 guest unwell, no follow-up recorded |
 | fyi | still_open | Wifi (unverified), coffee machine |
 | fyi | newly_resolved | Leak near 215 |
 
@@ -100,7 +100,8 @@ This is our answer key and becomes the main test. Priorities are [CALL]; the fac
 | pending | new_tonight | 226 damage: no photos, no approval |
 | pending | new_tonight | 214 note: review; no credit approved |
 | pending | new_tonight | 117 parcel to hand over |
-| pending | still_open | 312 dispute, 220 refund and invoice, 309 name check, breakfast, 301 |
+| pending | still_open | 312 dispute, 220 refund and invoice, 309 name check, breakfast |
+| act (was pending) | still_open | 301 guest unwell, no follow-up recorded |
 | fyi | new_tonight | 230 no deposit due; 108 check-in; 305 noise |
 | fyi | still_open | Wifi, coffee machine |
 | fyi | resolved_earlier | Leak near 215 |

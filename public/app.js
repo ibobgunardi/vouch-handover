@@ -13,8 +13,9 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const GROUPS = [["act", "Act now"], ["pending", "Pending"], ["fyi", "For information"]];
 // What the reader should know before opening an item, taken from its flags. First match wins.
-const HINTS = [["Second check disagrees", "second check disagrees"], ["-hour limit has likely passed", "deadline has likely passed"], ["Date unclear", "date unclear"], ["is marked resolved", "marked resolved, but not finished"], ["only assumes", "assumed solved, not confirmed"], ["original wording", "shown in the original words"], ["without a date", "night unknown"]];
+const HINTS = [["health or safety was at risk", "check how they are"], ["Second check disagrees", "second check disagrees"], ["-hour limit has likely passed", "deadline has likely passed"], ["Date unclear", "date unclear"], ["is marked resolved", "marked resolved, but not finished"], ["only assumes", "assumed solved, not confirmed"], ["original wording", "shown in the original words"], ["without a date", "night unknown"]];
 const WHY = {
+  person_at_risk: "someone's health or safety was at risk",
   guest_blocked: "a guest cannot reach their belongings, room or documents",
   active_hazard: "the log describes a hazard that is still active",
   legal_reporting: "a report to the authorities is outstanding",

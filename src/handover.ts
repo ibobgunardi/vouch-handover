@@ -2,6 +2,7 @@ import type { Entry, HandoverRequest } from "./input.ts";
 import { toEntries } from "./input.ts";
 import type { Log } from "./log.ts";
 import { type Complete, type Issue, type Reading, read } from "./model.ts";
+import { personAtRisk } from "./safety.ts";
 import { addDays, datesIn, localDate, prettyDate } from "./time.ts";
 
 export type Priority = "act" | "pending" | "fyi";
@@ -89,6 +90,7 @@ export function problemsIn(r: Reading, ctx: Ctx): string[] {
     // A finished event from an earlier shift needs no second model call; it is listed in notShown.
     if (!seen.has(id) && (e.status !== "resolved" || e.morning === ctx.morning)) out.push(`entry ${id} is missing from issues and noIssue`);
     else if (seen.has(id) && openStatus(e) && !inIssue.has(id)) out.push(`entry ${id} is ${e.status} and cannot be in noIssue`);
+    else if (r.noIssue.includes(id) && !inIssue.has(id) && saysSomething(e)) out.push(`entry ${id} reports something and cannot be in noIssue`);
   }
   return out;
 }
@@ -116,13 +118,20 @@ export function possibleDates(d: Issue["dates"][number], e: Entry, tz: string): 
 
 // ---- State and priority ----
 
-const URGENT = ["guest_blocked", "active_hazard", "legal_reporting", "payment_uncollected"] as const;
-const RANK = ["guest_blocked", "active_hazard", "legal_reporting", "dated_this_morning", "payment_uncollected"];
+// "I assume it is fine" is not a report that it is fine.
+const ASSUMES = /\b(?:(?:i|we)(?:'m| am| are)? (?:just )?(?:assum(?:e|ed|ing)|guess|suppose)|presumably|hopefully)\b/i;
+
+// Long excerpts, and any with a number in them, carry information; only a short greeting or sign-off may be set aside.
+const saysSomething = (e: Entry) => e.kind === "prose" && (/\d/.test(e.text) || e.text.split(/\s+/).length >= 25);
+
+const URGENT = ["person_at_risk", "guest_blocked", "active_hazard", "legal_reporting", "payment_uncollected"] as const;
+const RANK = ["person_at_risk", "guest_blocked", "active_hazard", "legal_reporting", "dated_this_morning", "payment_uncollected"];
 
 function assemble(issue: Issue, ctx: Ctx): Item | "closed_before" {
   const steps = issue.entries
     .filter((x, i, all) => ctx.byId.has(x.id) && all.findIndex((y) => y.id === x.id) === i)
     .map((x) => ({ entry: ctx.byId.get(x.id)!, effect: x.effect }))
+    .map((s) => ((s.effect === "resolved" || s.effect === "info") && s.entry.kind === "prose" && ASSUMES.test(s.entry.text) ? { ...s, effect: "assumed_resolved" as const } : s))
     .sort((a, b) => a.entry.at - b.entry.at);
   const cited = steps.map((s) => s.entry);
   const flags: string[] = [];
@@ -176,10 +185,17 @@ function assemble(issue: Issue, ctx: Ctx): Item | "closed_before" {
   const signals = new Set(issue.signals.filter((s) => quoted(s, issue, ctx)).map((s) => s.signal));
   // The log's own category outranks the model here: an open compliance record is always a reporting duty.
   if (cited.some((e) => e.type === "compliance")) signals.add("legal_reporting");
+  // The same goes for people: a medical or safety word in the log counts even when the model saw nothing.
+  const danger = cited.filter(personAtRisk);
+  if (danger.length) signals.add("person_at_risk");
   const urgent = URGENT.find((s) => signals.has(s));
+  // Even a closed one comes first on its own morning: the manager must know that someone was hurt or ill.
+  const closedDanger = !open && state === "new_tonight" && signals.has("person_at_risk");
+  if (closedDanger) flags.unshift("Someone's health or safety was at risk. The log leaves nothing open; check how they are.");
   let priority: Priority = "pending";
   let why = "open";
-  if (!open) [priority, why] = ["fyi", "nothing_left_to_do"];
+  if (closedDanger) [priority, why] = ["act", "person_at_risk"];
+  else if (!open) [priority, why] = ["fyi", "nothing_left_to_do"];
   else if (urgent) [priority, why] = ["act", urgent];
   else if (dueToday) [priority, why] = ["act", "dated_this_morning"];
   else if (assumed) [priority, why] = ["fyi", "assumed_resolved"];
@@ -206,6 +222,21 @@ function passedLimits(cited: Entry[], ctx: Ctx): string[] {
     if (!earlier.length || cutoff - Math.max(...earlier.map((x) => x.at)) <= Number(m[1]) * 3_600_000) return [];
     return [`The ${m[1]}-hour limit has likely passed: this was first logged more than ${m[1]} hours before 07:00 on ${prettyDate(ctx.morning)}.`];
   });
+}
+
+// A finished record (such as a check-in) that no item shows is evidence for an open item about the same room and guest.
+// It is added after state and priority are set, so it can only add a source.
+function linkRecords(h: Handover, ctx: Ctx) {
+  const shown = new Set(h.items.flatMap((i) => i.refs));
+  for (const [id, e] of ctx.byId) {
+    if (shown.has(id) || e.kind !== "event" || !e.room || !e.guest) continue;
+    const names = squash(e.guest).split(" ").filter((w) => w.length > 2);
+    const words = (x: Entry) => new Set(facts(x).match(/[\p{L}\p{N}]+/gu));
+    for (const i of h.items) {
+      if (i.priority === "fyi") continue;
+      if (i.refs.some((r) => { const x = ctx.byId.get(r)!; const w = words(x); return x.kind === "prose" && w.has(squash(e.room!)) && names.some((n) => w.has(n)); })) i.refs = [...i.refs, id].sort((a, b) => ctx.byId.get(a)!.at - ctx.byId.get(b)!.at);
+    }
+  }
 }
 
 const original = (e: Entry) => `${e.room ? `Room ${e.room}: ` : ""}“${e.text || "no description"}”`;
@@ -268,7 +299,7 @@ export async function buildHandover(req: HandoverRequest, log: Log, complete: Co
   const covered = new Set(issues.flatMap((i) => i.entries.map((e) => e.id)));
   for (const e of entries) {
     if (covered.has(e.id)) continue;
-    if (reading.noIssue.includes(e.id) && !openStatus(e)) result.notShown.push({ ref: e.id, reason: "read as containing nothing to report" });
+    if (reading.noIssue.includes(e.id) && !openStatus(e) && !saysSomething(e) && !personAtRisk(e)) result.notShown.push({ ref: e.id, reason: "read as containing nothing to report" });
     else {
       issues.push(verbatim(e));
       log("entry.uncovered", { ref: e.id });
@@ -280,6 +311,7 @@ export async function buildHandover(req: HandoverRequest, log: Log, complete: Co
     if (item === "closed_before") for (const { id } of issue.entries) result.notShown.push({ ref: id, reason: "completed in an earlier shift" });
     else result.items.push(item);
   }
+  linkRecords(result, ctx);
   result.items.sort((a, b) => PRIORITY[a.priority] - PRIORITY[b.priority] || rank(a) - rank(b) || STATE[a.state] - STATE[b.state] || a.refs[0]!.localeCompare(b.refs[0]!));
   for (const i of result.items) log("item", { refs: i.refs, state: i.state, priority: i.priority, why: i.why, flags: i.flags.length });
 

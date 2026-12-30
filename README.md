@@ -22,6 +22,7 @@ npm run dev          # http://localhost:3130
 npm test             # offline, scripted model
 npm run test:live    # real model against test/answer-key.ts
 node --env-file=.env scripts/run-file.ts test/fixtures/unseen.json   # a hotel the code was not written for
+node --env-file=.env scripts/run-file.ts test/fixtures/safety.json   # emergencies must come first
 ```
 
 ## How it works

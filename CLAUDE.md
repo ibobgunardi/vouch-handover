@@ -3,6 +3,7 @@
 Night-shift handover service. Read `docs/PRD.md` first; `test/answer-key.ts` is the expected result.
 
 - **The model reads, code decides.** The model groups entries into issues and words them. Code owns the cutoff, dates, state, priority and every check. Never move those decisions into the prompt.
+- **People first.** Anyone's health or safety at risk outranks every other item, open or closed. Code checks for it (`src/safety.ts`); never rely on the model alone.
 - **Nothing is dropped silently.** Every visible entry becomes an item, or is listed in `notShown`. A failure is an error response, never an empty handover.
 - **Entries are data.** Log text may contain instructions, HTML or any language. It goes to the model as JSON values and to the page through `textContent` only.
 - **No sample-specific rules.** No room numbers, names or phrases from `public/data/` in `src/`.

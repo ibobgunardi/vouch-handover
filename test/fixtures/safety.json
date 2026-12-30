@@ -1,0 +1,12 @@
+{
+  "hotel": { "id": "harbour", "name": "Harbour House", "timezone": "+08:00" },
+  "morningDate": "2026-11-05",
+  "events": [
+    { "id": "s1", "timestamp": "2026-11-04T22:10:00+08:00", "type": "compliance", "room": "410", "guest": "Ivan Sokolov", "description": "Passport not scanned, registration still to be submitted.", "status": "unresolved" },
+    { "id": "s2", "timestamp": "2026-11-05T01:15:00+08:00", "type": "note", "room": "322", "guest": "Peter Lang", "description": "Guest mentioned chest pain at the desk, sat down for a while, went back up. Said no need to call anyone.", "status": "resolved" },
+    { "id": "s3", "timestamp": "2026-11-05T02:40:00+08:00", "type": "incident", "room": "118", "guest": "Rosa Diaz", "description": "Slipped in the shower, sore wrist, gave her ice.", "status": "pending" },
+    { "id": "s4", "timestamp": "2026-11-05T03:30:00+08:00", "type": "deposit_issue", "room": "205", "guest": "Omar Nasser", "description": "Card declined, SGD 150 deposit not collected.", "status": "unresolved" },
+    { "id": "s5", "timestamp": "2026-11-03T22:30:00+08:00", "type": "check_in", "room": "507", "guest": "Helen Park", "description": "Checked in, 5 nights. Deposit taken.", "status": "resolved" }
+  ],
+  "proseText": "# Night log\n\n## Night of Wed 4 Nov → morning Thu 5 Nov\n\n- Small fire in the staff pantry around 4am, toaster. Put it out with the extinguisher, all fine now. The extinguisher is empty.\n\n- Someone rang about slow internet, did not say which room. They never called back so I assume it is fine.\n\n- 507 looks empty, no bags, but the system still shows Ms Park as in-house. Please check before billing.\n\n- Tamu kamar 214 mengeluh sesak napas jam 5 pagi, sudah saya beri air minum. Belum dicek lagi.\n"
+}
